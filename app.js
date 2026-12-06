@@ -255,7 +255,30 @@
   }
 
   function formatWineNames(text) {
-    return escapeHTML(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>");
+    // Renderizado limitado y seguro: texto, negritas, listas y enlaces HTTPS.
+    // Todo el contenido se escapa antes de introducir etiquetas HTML controladas.
+    const lines = escapeHTML(String(text)).split(/\r?\n/);
+    const output = [];
+    let inList = false;
+
+    const formatInline = value => value
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_match, label, url) =>
+        `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`)
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+
+    for (const line of lines) {
+      const item = line.match(/^\s*(?:[-*])\s+(.+)$/);
+      if (item) {
+        if (!inList) { output.push("<ul>"); inList = true; }
+        output.push(`<li>${formatInline(item[1])}</li>`);
+      } else {
+        if (inList) { output.push("</ul>"); inList = false; }
+        if (line.trim()) output.push(formatInline(line));
+        else output.push("<br>");
+      }
+    }
+    if (inList) output.push("</ul>");
+    return output.join("<br>").replace(/<\/ul><br>/g, "</ul>").replace(/<br><ul>/g, "<ul>");
   }
 
   function addMessage(text, role, animate = true) {
