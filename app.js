@@ -255,30 +255,7 @@
   }
 
   function formatWineNames(text) {
-    // Renderizado limitado y seguro: texto, negritas, listas y enlaces HTTPS.
-    // Todo el contenido se escapa antes de introducir etiquetas HTML controladas.
-    const lines = escapeHTML(String(text)).split(/\r?\n/);
-    const output = [];
-    let inList = false;
-
-    const formatInline = value => value
-      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_match, label, url) =>
-        `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`)
-      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-
-    for (const line of lines) {
-      const item = line.match(/^\s*(?:[-*])\s+(.+)$/);
-      if (item) {
-        if (!inList) { output.push("<ul>"); inList = true; }
-        output.push(`<li>${formatInline(item[1])}</li>`);
-      } else {
-        if (inList) { output.push("</ul>"); inList = false; }
-        if (line.trim()) output.push(formatInline(line));
-        else output.push("<br>");
-      }
-    }
-    if (inList) output.push("</ul>");
-    return output.join("<br>").replace(/<\/ul><br>/g, "</ul>").replace(/<br><ul>/g, "<ul>");
+    return escapeHTML(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>");
   }
 
   function addMessage(text, role, animate = true) {
@@ -291,6 +268,17 @@
     if (animate && !reducedMotion) article.classList.add("is-entering");
     messageStack.appendChild(article);
     return article;
+  }
+
+  function addTypingIndicator() {
+    const indicator = document.createElement("article");
+    indicator.className = "message assistant-message typing-indicator";
+    indicator.setAttribute("role", "status");
+    indicator.setAttribute("aria-label", "Sol está escribiendo");
+    indicator.innerHTML = '<span></span><span></span><span></span>';
+    messageStack.appendChild(indicator);
+    scrollToLatest(true);
+    return indicator;
   }
 
   async function addImageAttachment(file) {
@@ -323,6 +311,7 @@
     messageStack.appendChild(imageMessage);
     sendButton.disabled = true;
     scrollToLatest(true);
+    let typingIndicator = null;
     try {
       const bitmap = await createImageBitmap(file);
       const maxSide = 1280;
@@ -348,7 +337,10 @@
       ] };
       conversationContents.push(userTurn);
       trimConversation();
+      typingIndicator = addTypingIndicator();
       const reply = await requestGemini(conversationContents);
+      typingIndicator.remove();
+      typingIndicator = null;
       conversationContents.push({ role: "model", parts: [{ text: reply }] });
       trimConversation();
       addMessage(reply, "assistant");
@@ -358,6 +350,7 @@
       if (last?.role === "user" && last.parts?.some(part => part.inlineData)) conversationContents.pop();
       addMessage(error?.message || "No pude analizar la fotografía. Inténtalo nuevamente.", "assistant");
     } finally {
+      typingIndicator?.remove();
       sending = false;
       updateComposer();
       sendButton.disabled = input.value.trim().length === 0;
@@ -423,11 +416,15 @@
     updateComposer();
     sendButton.disabled = true;
     scrollToLatest(true);
+    let typingIndicator = null;
 
     try {
       conversationContents.push({ role: "user", parts: [{ text: value }] });
       trimConversation();
+      typingIndicator = addTypingIndicator();
       const reply = await requestGemini(conversationContents);
+      typingIndicator.remove();
+      typingIndicator = null;
       conversationContents.push({ role: "model", parts: [{ text: reply }] });
       trimConversation();
       addMessage(reply, "assistant");
@@ -439,6 +436,7 @@
       }
       addMessage(error?.message || "Ocurrió un error al enviar tu mensaje.", "assistant");
     } finally {
+      typingIndicator?.remove();
       sending = false;
       updateComposer();
       sendButton.disabled = input.value.trim().length === 0;
